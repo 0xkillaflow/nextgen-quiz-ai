@@ -1,0 +1,1274 @@
+/* NextGen Quiz AI
+ * Everything is expressed in Obsidian's CSS variables so the plugin follows
+ * the active theme in both light and dark mode without a single hard-coded
+ * colour, apart from the pair palette below, which needs eight hues that stay
+ * distinguishable on either background.
+ */
+
+/* Design tokens, shared by every surface the plugin draws. They live on the
+ * roots rather than on `:root` so the plugin cannot leak variables into themes
+ * or into other plugins' markup. */
+.ngq-quiz,
+.ngq-review,
+.ngq-review-modal,
+.ngq-generate-modal,
+.ngq-history,
+.ngq-errors {
+  --ngq-radius: 10px;
+  --ngq-chip: 22px;
+  --ngq-chip-gap: 10px;
+  --ngq-indent: calc(var(--ngq-chip) + var(--ngq-chip-gap));
+  --ngq-correct: var(--color-green);
+  --ngq-wrong: var(--color-red);
+  --ngq-partial: var(--color-yellow);
+}
+
+/* The block itself is invisible: only the question cards are drawn. An outer
+ * frame around the whole quiz stacks a box inside the note's own column and
+ * reads as a callout, which a quiz is not. Both fence languages this plugin
+ * renders — `quiz` and `quiz-history` — share this shell, so the two rules
+ * below are written once against both selectors rather than copied per block:
+ * that duplication is exactly what let the hover fix below drift out of sync
+ * between them before. */
+.ngq-quiz,
+.ngq-history {
+  margin: 0.8em 0;
+}
+
+/* Live Preview floats its edit buttons over the top-right corner of the block,
+ * where they land on the progress readout. Reading view has no such buttons,
+ * so the clearance is only added where it is actually needed. */
+.markdown-source-view .ngq-quiz,
+.markdown-source-view .ngq-history {
+  padding-top: 1em;
+}
+
+/* Live Preview frames every rendered block on hover:
+ *
+ *   .markdown-source-view.mod-cm6 .cm-embed-block:not(…):hover {
+ *     box-shadow: var(--embed-block-shadow-hover);
+ *   }
+ *
+ * For a quiz (live or archived) that draws exactly the outer box the
+ * per-question cards were meant to replace, so it is opted out here for both
+ * fence languages. The hover affordance is not lost: the `.embed-actions`
+ * buttons in the corner still appear, which is how the block is opened for
+ * editing.
+ *
+ * Two selectors per language — Obsidian derives `cm-lang-<language>` from the
+ * fence language, and the `:has()` form is the fallback if that ever stops
+ * being emitted. `:has()` also carries one more class of specificity, which
+ * keeps this winning without resorting to `!important`. */
+@media (hover: hover) {
+  .markdown-source-view.mod-cm6 .cm-embed-block.cm-lang-quiz:hover,
+  .markdown-source-view.mod-cm6 .cm-embed-block:has(.block-language-quiz):hover,
+  .markdown-source-view.mod-cm6 .cm-embed-block.cm-lang-quiz-history:hover,
+  .markdown-source-view.mod-cm6 .cm-embed-block:has(.block-language-quiz-history):hover {
+    box-shadow: none;
+  }
+}
+
+/* --- Header --- */
+
+.ngq-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  margin-bottom: 0.7em;
+  padding: 0 0.15em;
+}
+
+.ngq-title {
+  font-weight: var(--font-semibold);
+  font-size: var(--font-ui-medium);
+  line-height: 1.3;
+}
+
+.ngq-title > :first-child { margin-top: 0; }
+.ngq-title > :last-child { margin-bottom: 0; }
+
+.ngq-progress {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- Question card --- */
+
+.ngq-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2em;
+}
+
+/* A full outline per question, rather than a left rule: the left rule is the
+ * blockquote idiom in Obsidian, and a quiz question is not a quotation. */
+.ngq-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ngq-radius);
+  padding: 0.8em 0.95em;
+  background: var(--background-primary);
+}
+
+/* Set by the card, read by the verdict badge and by the option outlines. */
+.ngq-card.is-revealed { --ngq-tint: var(--background-modifier-border); }
+.ngq-card.is-correct { --ngq-tint: var(--ngq-correct); }
+.ngq-card.is-wrong { --ngq-tint: var(--ngq-wrong); }
+.ngq-card.is-partial { --ngq-tint: var(--ngq-partial); }
+
+/* Deliberately no tinted border or background here. The verdict badge and the
+ * dashed outlines on the options carry the result; colouring the whole card as
+ * well turns a four-question note into a traffic light. */
+
+.ngq-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ngq-chip-gap);
+}
+
+/* A counter chip rather than loose grey digits: it anchors the header row and
+ * gives the prompt a consistent left edge to sit against. */
+.ngq-card-number {
+  flex: none;
+  min-width: var(--ngq-chip);
+  height: var(--ngq-chip);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.ngq-card-prompt {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.ngq-card-prompt p { margin: 0; }
+.ngq-card-prompt > :first-child { margin-top: 0; }
+.ngq-card-prompt > :last-child { margin-bottom: 0; }
+
+.ngq-card-badge {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 1px;
+  padding: 0.1em 0.55em;
+  border: 1px solid color-mix(in srgb, var(--ngq-tint) 60%, transparent);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--ngq-tint) 80%, var(--text-normal));
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* One indent for everything under the prompt, set once on the wrapper rather
+ * than restated by each child.
+ *
+ * The answers, the Check button, the explanation and the chat are all replies
+ * to the same question, so they share the question's left edge; the number
+ * chip is the only thing that hangs outside it. Spacing between them is a
+ * `gap` for the same reason — margins per child is how the four drifted apart
+ * in the first place. */
+.ngq-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  margin-top: 0.6em;
+  padding-left: var(--ngq-indent);
+}
+
+/* The indent lines answers up under the prompt, but the columns of a matching
+ * grid need the full width back on a narrow pane. */
+@media (max-width: 500px) {
+  .ngq-card-content { padding-left: 0; }
+}
+
+/* --- Choices --- */
+
+.ngq-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+
+.ngq-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.35em 0.55em;
+  border: 1px solid transparent;
+  border-radius: calc(var(--ngq-radius) - 3px);
+  cursor: pointer;
+  transition: background-color 80ms ease, border-color 80ms ease;
+}
+
+.ngq-choice:hover { background: var(--background-modifier-hover); }
+
+.ngq-choice.is-selected {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 8%, transparent);
+}
+.ngq-choice.is-revealed { cursor: default; }
+.ngq-choice.is-revealed:hover { background: none; }
+
+/* Dashed outline only, no fill: the checkbox already says whether this option
+ * was picked, so the colour only has to say whether it was the right one. */
+.ngq-choice.is-correct,
+.ngq-choice.is-missed {
+  border: 1px dashed color-mix(in srgb, var(--ngq-correct) 70%, transparent);
+}
+
+.ngq-choice.is-wrong {
+  border: 1px dashed color-mix(in srgb, var(--ngq-wrong) 70%, transparent);
+}
+
+.ngq-choice-input { flex: none; margin: 0; }
+.ngq-choice-body p { margin: 0; }
+
+/* --- Text input --- */
+
+/* `border-box` on every field this plugin sizes at 100%: with `content-box`
+ * the padding is added *outside* the declared width, which pushes the field
+ * past its container and puts a scrollbar on whatever is holding it.
+ *
+ * Styled to match `.ngq-chat-input` — the same rounded, quiet shell as the
+ * AI chat field — rather than the browser's bare default text input. The
+ * same rule renders this field disabled in the history/review views, so the
+ * look carries over there too.
+ *
+ * Selector is `input[type="text"].ngq-text-field`, not just the class: Obsidian's
+ * own base stylesheet styles `input[type="text"]`, which — being an element
+ * plus an attribute selector — outranks a lone class selector on specificity
+ * regardless of source order, and silently ate the border and background. */
+input[type="text"].ngq-text-field {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 28em;
+  font: inherit;
+  line-height: 1.5;
+  padding: 0.4em 0.6em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: calc(var(--ngq-radius) - 3px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+input[type="text"].ngq-text-field:hover:not(:focus) {
+  border-color: var(--background-modifier-border-hover);
+}
+
+input[type="text"].ngq-text-field:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+input[type="text"].ngq-text-field::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.ngq-text-input.is-correct input[type="text"].ngq-text-field {
+  border: 1px dashed color-mix(in srgb, var(--ngq-correct) 70%, transparent);
+}
+
+.ngq-text-input.is-wrong input[type="text"].ngq-text-field {
+  border: 1px dashed color-mix(in srgb, var(--ngq-wrong) 70%, transparent);
+}
+
+.ngq-expected {
+  margin-top: 0.35em;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.ngq-expected-label { color: var(--text-faint); }
+
+/* --- Written answer --- */
+
+/* A textarea rather than the one-line field the `text` type uses: the tasks
+ * this type exists for — rewrite this, correct the mistakes — are answered in
+ * sentences, and a single line invites a single word. Same chat-input shell
+ * as `.ngq-text-field` above, just taller. */
+.ngq-written-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5em;
+  resize: vertical;
+  font-family: var(--font-text);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  padding: 0.5em 0.7em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: calc(var(--ngq-radius) - 3px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.ngq-written-field:hover:not(:focus) { border-color: var(--background-modifier-border-hover); }
+
+.ngq-written-field:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.ngq-written-field::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.ngq-written.is-correct .ngq-written-field {
+  border: 1px dashed color-mix(in srgb, var(--ngq-correct) 70%, transparent);
+}
+
+.ngq-written.is-wrong .ngq-written-field {
+  border: 1px dashed color-mix(in srgb, var(--ngq-wrong) 70%, transparent);
+}
+
+/* --- Matching --- */
+
+/* `grid-auto-rows: 1fr` is what makes every cell the height of the tallest
+ * item: with an indefinite container height, equal `fr` rows all resolve to the
+ * largest row's content. Items stretch into their row by default. */
+.ngq-match {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 0.45em 0.9em;
+}
+
+.ngq-match-item {
+  grid-column: var(--ngq-col);
+  grid-row: var(--ngq-row);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.45em 0.65em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ngq-radius);
+  cursor: pointer;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+
+.ngq-match-item:hover { background: var(--background-modifier-hover); }
+.ngq-match-item:focus-visible { box-shadow: 0 0 0 2px var(--interactive-accent); outline: none; }
+.ngq-match-label { flex: 1; }
+.ngq-match-label p { margin: 0; }
+
+.ngq-match-item.is-pending {
+  border-color: var(--interactive-accent);
+  border-style: dashed;
+}
+
+/* The badge is the colour chip that makes a pair readable at a glance. */
+.ngq-match-badge {
+  flex: none;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.ngq-match-item.is-linked {
+  border-color: var(--ngq-pair);
+  background: color-mix(in srgb, var(--ngq-pair) 14%, transparent);
+}
+
+.ngq-match-item.is-linked .ngq-match-badge { background: var(--ngq-pair); }
+
+/* Once checked, the pair colours have done their job — the fill comes off so
+ * the verdict is the only thing left saying anything. */
+.ngq-card.is-revealed .ngq-match-item.is-linked { background: transparent; }
+
+.ngq-card.is-revealed .ngq-match-item.is-correct {
+  border: 1px dashed color-mix(in srgb, var(--ngq-correct) 70%, transparent);
+}
+
+.ngq-card.is-revealed .ngq-match-item.is-wrong {
+  border: 1px dashed color-mix(in srgb, var(--ngq-wrong) 70%, transparent);
+}
+
+.ngq-card.is-revealed .ngq-match-item.is-missed {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+/* Eight hues, evenly spaced, at a lightness that reads on both themes. */
+.ngq-pair-c0 { --ngq-pair: hsl(210, 70%, 55%); }
+.ngq-pair-c1 { --ngq-pair: hsl(145, 55%, 45%); }
+.ngq-pair-c2 { --ngq-pair: hsl(30, 85%, 55%); }
+.ngq-pair-c3 { --ngq-pair: hsl(280, 55%, 60%); }
+.ngq-pair-c4 { --ngq-pair: hsl(340, 65%, 58%); }
+.ngq-pair-c5 { --ngq-pair: hsl(185, 60%, 42%); }
+.ngq-pair-c6 { --ngq-pair: hsl(55, 70%, 45%); }
+.ngq-pair-c7 { --ngq-pair: hsl(255, 60%, 62%); }
+
+@media (max-width: 500px) {
+  .ngq-match { grid-template-columns: 1fr; }
+  /* Placement comes from custom properties precisely so it can be dropped
+   * here; an inline `grid-area` could not be overridden. */
+  .ngq-match-item { grid-column: 1; grid-row: auto; }
+}
+
+/* --- Explanation, footer, result --- */
+
+.ngq-explanation {
+  padding: 0.5em 0.7em;
+  border-radius: calc(var(--ngq-radius) - 3px);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+}
+
+.ngq-explanation-label {
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--font-ui-smaller);
+  margin-bottom: 0.2em;
+}
+
+.ngq-explanation p { margin: 0; }
+
+/* The AI's note on *your* answer, as opposed to the explanation's note on the
+ * question. Same box, accented edge: it belongs to the same family of
+ * after-the-fact reading, but it is the only part of the card that was
+ * written about what you personally did. */
+.ngq-feedback {
+  margin-top: 0.5em;
+  padding: 0.5em 0.7em;
+  border-left: 2px solid color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+  border-radius: calc(var(--ngq-radius) - 3px);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+}
+
+.ngq-feedback-label {
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--font-ui-smaller);
+  margin-bottom: 0.2em;
+}
+
+.ngq-feedback p { margin: 0; }
+.ngq-feedback > :last-child { margin-bottom: 0; }
+
+/* A failed AI check, shown beside the button that will retry it. Empty until
+ * something goes wrong, so it takes no space in the ordinary case. */
+.ngq-check-error:not(:empty) {
+  margin-top: 0.5em;
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+
+/* A check that is waiting on the model. The label already says so; the muted
+ * cursor and colour keep the button from looking merely disabled. */
+.ngq-button.is-busy {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+/* --- Question chat --- */
+
+/* No panel of its own: with the input always on screen, a bordered box under
+ * every question would out-weigh the question itself. The field alone is the
+ * affordance, and the transcript grows above it. */
+.ngq-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.ngq-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+/* Right/left alignment carries the turn, the way it does in any chat UI —
+ * one glance says who said what without reading a label. */
+.ngq-chat-message {
+  max-width: 85%;
+  padding: 0.45em 0.65em;
+  border-radius: calc(var(--ngq-radius) - 3px);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+}
+
+.ngq-chat-message > :first-child { margin-top: 0; }
+.ngq-chat-message > :last-child { margin-bottom: 0; }
+
+.ngq-chat-message.is-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.ngq-chat-message.is-assistant {
+  align-self: flex-start;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.ngq-chat-status,
+.ngq-chat-error {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.ngq-chat-error { color: var(--text-error); }
+
+.ngq-chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+
+/* Quiet until it is being used: at rest it reads as a hint, on focus as a
+ * field. Loud enough to notice, not loud enough to compete with the answers
+ * directly above it. */
+.ngq-chat-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--ngq-chip) + 0.6em);
+  max-height: 12em;
+  overflow-y: auto;
+  resize: none;
+  font: inherit;
+  line-height: 1.5;
+  padding: 0.4em 0.6em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: calc(var(--ngq-radius) - 3px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.ngq-chat-input:hover:not(:focus) { border-color: var(--background-modifier-border-hover); }
+
+.ngq-chat-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+/* Shown only once there is something to send. Reserving a line for it under
+ * every question in the quiz would cost more space than the hint is worth,
+ * and the field is already growing under the caret by the time it appears. */
+.ngq-chat-hint {
+  display: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+
+.ngq-chat-form.has-text .ngq-chat-hint { display: block; }
+
+.ngq-footer {
+  margin-top: 0.7em;
+  padding: 0 0.15em;
+}
+
+/* --- Result summary --- */
+
+/* The score, the tally, the meter, the retry action and the review date are
+ * one thought, so they get one panel. Strung across a bare footer row they
+ * read as unrelated fragments. */
+.ngq-summary {
+  --ngq-tint: var(--background-modifier-border);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ngq-radius);
+  padding: 0.85em 0.95em;
+  background: var(--background-secondary);
+}
+
+.ngq-summary.is-good { --ngq-tint: var(--ngq-correct); }
+.ngq-summary.is-mixed { --ngq-tint: var(--ngq-partial); }
+.ngq-summary.is-poor { --ngq-tint: var(--ngq-wrong); }
+
+.ngq-summary-top {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+
+.ngq-summary-score {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.ngq-summary-value {
+  font-size: 1.7em;
+  font-weight: var(--font-bold);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ngq-tint) 85%, var(--text-normal));
+}
+
+.ngq-summary-detail {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+.ngq-summary .ngq-button { flex: none; }
+
+/* A 4px rule, not a chunky progress bar: it is a readout of a number already
+ * printed above it, so it should be legible at a glance and silent otherwise. */
+.ngq-meter {
+  height: 4px;
+  margin-top: 0.7em;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.ngq-meter-fill {
+  width: var(--ngq-fill, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ngq-tint) 70%, transparent);
+  transition: width 320ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ngq-next-review {
+  margin-top: 0.6em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* --- Summary footer additions --- */
+
+.ngq-summary-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8em;
+  margin-top: 0.6em;
+}
+
+.ngq-summary-foot .ngq-next-review { margin-top: 0; }
+
+.ngq-history-link {
+  flex: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-accent);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ngq-history-link:hover { text-decoration: underline; }
+
+/* --- Attempt history block --- */
+
+/* Shell sizing (margin, top padding, hover outline) lives with `.ngq-quiz`
+ * above, shared by both blocks. */
+
+/* The stepper is chrome, not content: it sits above the archived quiz in the
+ * same visual register as the quiz's own header row. */
+.ngq-history-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-bottom: 0.7em;
+  padding: 0 0.15em;
+  flex-wrap: wrap;
+}
+
+.ngq-history-step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ngq-chip);
+  height: var(--ngq-chip);
+  padding: 0;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+}
+
+.ngq-history-step:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.ngq-history-step:disabled { opacity: 0.35; cursor: default; }
+.ngq-history-step .svg-icon { width: 14px; height: 14px; }
+
+.ngq-history-position {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 3.5em;
+  text-align: center;
+}
+
+.ngq-history-date {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ngq-history-score {
+  --ngq-tint: var(--background-modifier-border);
+  flex: none;
+  padding: 0.1em 0.5em;
+  border-radius: 999px;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ngq-tint) 16%, transparent);
+  color: color-mix(in srgb, var(--ngq-tint) 80%, var(--text-normal));
+}
+
+.ngq-history-score.is-good { --ngq-tint: var(--color-green); }
+.ngq-history-score.is-mixed { --ngq-tint: var(--color-yellow); }
+.ngq-history-score.is-poor { --ngq-tint: var(--color-red); }
+
+.ngq-history-tally {
+  flex: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Parse errors --- */
+
+.ngq-errors {
+  --ngq-tint: var(--color-red);
+  border: 1px solid color-mix(in srgb, var(--ngq-tint) 55%, var(--background-modifier-border));
+  border-radius: var(--ngq-radius);
+  padding: 0.7em 0.9em;
+  margin: 0.6em 0;
+  background: color-mix(in srgb, var(--ngq-tint) 7%, var(--background-primary));
+}
+
+/* A dropped question is a warning above a working quiz, not a failure. */
+.ngq-errors.is-partial { --ngq-tint: var(--color-yellow); }
+
+.ngq-errors-title {
+  font-weight: var(--font-semibold);
+  color: color-mix(in srgb, var(--ngq-tint) 70%, var(--text-normal));
+}
+
+.ngq-errors-hint,
+.ngq-errors-list {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.ngq-errors-list { margin: 0.4em 0 0; padding-left: 1.2em; }
+.ngq-errors-list code { color: var(--text-normal); }
+
+/* --- Review panel --- */
+
+.ngq-review { padding: 0.6em 0.5em; }
+
+/* Same empty-state card as the history block's "no attempts yet" — shared
+ * here by selector rather than by a second copy of the declaration, so the
+ * two cannot drift the way `.ngq-quiz`/`.ngq-history` sizing once did. */
+.ngq-review-empty,
+.ngq-history-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  padding: 1.1em 0.8em;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--ngq-radius);
+}
+
+.ngq-review-empty { margin-bottom: 1em; }
+
+.ngq-review-group { margin-bottom: 1.1em; }
+.ngq-review-group:last-child { margin-bottom: 0; }
+
+/* A label and a count chip, with no rule beneath it: the outlined rows below
+ * already delimit the group, and a second divider only adds noise. */
+.ngq-review-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6em;
+  font-size: var(--font-ui-smaller);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  padding: 0 0.15em;
+  margin-bottom: 0.45em;
+}
+
+.ngq-review-count {
+  flex: none;
+  min-width: calc(var(--ngq-chip) - 4px);
+  height: calc(var(--ngq-chip) - 4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+/* Due quizzes are marked by one dot per row and nothing else — see
+ * `.ngq-review-dot`. The heading, the count chip and the rows themselves stay
+ * exactly as they look everywhere else: a sidebar that turns orange whenever
+ * anything is due stops meaning anything at all. */
+
+/* One outlined card per quiz, matching the question cards in the note. */
+.ngq-review-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.5em 0.65em;
+  margin-bottom: 0.4em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ngq-radius);
+  background: var(--background-primary);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.ngq-review-row:last-child { margin-bottom: 0; }
+
+.ngq-review-row:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border-hover);
+}
+
+.ngq-review-row:focus-visible {
+  outline: none;
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+}
+
+.ngq-review-main { flex: 1; min-width: 0; }
+
+.ngq-review-history {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/* Revealed on hover so a row of quizzes stays quiet at rest; always visible on
+ * touch, where there is no hover to reveal it. */
+.ngq-review-row:hover .ngq-review-history,
+.ngq-review-history:focus-visible { opacity: 1; }
+
+.ngq-review-history:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.ngq-review-history .svg-icon { width: 14px; height: 14px; }
+
+@media (hover: none) {
+  .ngq-review-history { opacity: 1; }
+}
+
+.ngq-review-title {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ngq-review-path {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The path reads right-to-left: the file name matters more than the vault
+   * folder it sits in, so clip the start rather than the end. */
+  direction: rtl;
+  text-align: left;
+}
+
+/* Stacked rather than side by side: the panel is usually a narrow sidebar,
+ * and two chips in a row would squeeze the title into an ellipsis. */
+.ngq-review-meta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25em;
+}
+
+.ngq-review-time {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* Top right of the row, above the time: the one place a due quiz differs from
+ * an upcoming one. 6px is enough to catch the eye when scanning the column and
+ * small enough to disappear once you are reading a row. */
+.ngq-review-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 0.1em;
+  border-radius: 50%;
+  background: var(--color-orange);
+}
+
+.ngq-review-score {
+  --ngq-tint: var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  padding: 0.1em 0.45em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ngq-tint) 16%, transparent);
+  color: color-mix(in srgb, var(--ngq-tint) 80%, var(--text-normal));
+}
+
+.ngq-review-score.is-good { --ngq-tint: var(--ngq-correct); }
+.ngq-review-score.is-mixed { --ngq-tint: var(--ngq-partial); }
+.ngq-review-score.is-poor { --ngq-tint: var(--ngq-wrong); }
+
+/* --- Modals --- */
+
+/* The Generate dialog is a form of explicit blocks: a small caps label, then a
+ * bordered card holding that group's rows. Obsidian's own settings read this
+ * way, and with a dozen controls the alternative — one flat run of rows — makes
+ * the reader work out for themselves which knob answers which question.
+ *
+ * Every separator and every padding below is written here rather than left to
+ * `.setting-item`, because that class is styled by the app *and* by whatever
+ * theme is installed, and a theme's stylesheet loads after a plugin's. Hence
+ * the `.ngq-form-section-body > .setting-item` form throughout: three classes
+ * beat a theme's one, so the spacing cannot be undone from outside. */
+/* One vertical rhythm for the whole dialog, declared once.
+ *
+ * `--ngq-row-pad` is what every row — a settings row, a source, the search
+ * box — puts above and below itself, and it is *also* the card's own vertical
+ * padding. That equality is the point: two adjacent rows are separated by
+ * twice the padding, so a card whose top padding is a single unit leaves its
+ * first row visibly tighter than the gaps below it. Matching them makes the
+ * first row sit exactly like the rest.
+ *
+ * `--ngq-form-gap` is deliberately larger than any gap inside a card, so the
+ * groups read as groups. */
+.ngq-generate-modal {
+  --ngq-row-pad: 0.75em;
+  --ngq-card-pad: 1em;
+  --ngq-form-gap: 1.5em;
+}
+
+.ngq-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ngq-form-gap);
+}
+
+.ngq-form-section-title {
+  margin-bottom: 0.5em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ngq-form-section-body {
+  padding: var(--ngq-row-pad) var(--ngq-card-pad);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary-alt);
+}
+
+/* Rows inside a card: separated from each other, never from the card's own
+ * edge. Every kind of row shares the one padding, so a card of settings rows
+ * and a card of source rows have the same rhythm. */
+.ngq-generate-modal .ngq-form-section-body > .setting-item,
+.ngq-generate-modal .ngq-source-row,
+.ngq-generate-modal .ngq-source-search,
+.ngq-generate-modal .ngq-source-empty {
+  padding: var(--ngq-row-pad) 0;
+  border-top: 1px solid var(--background-modifier-border);
+  gap: 1em;
+}
+
+.ngq-generate-modal .ngq-form-section-body > .setting-item:first-child,
+.ngq-generate-modal .ngq-source-row:first-child,
+.ngq-generate-modal .ngq-source-list:empty + .ngq-source-search,
+.ngq-generate-modal .ngq-source-empty:first-child {
+  border-top: none;
+}
+
+.ngq-generate-modal .setting-item-description {
+  margin-top: 0.2em;
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+
+/* A row whose control is a paragraph, not a widget: the label and description
+ * sit above a full-width field instead of beside a cramped one. Used by both
+ * the Generate dialog and the settings tab, and doubled up on `.setting-item`
+ * for the same reason the rows above are — a theme's stylesheet loads after a
+ * plugin's, and one class would lose to it. */
+.setting-item.ngq-setting-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5em;
+}
+
+.setting-item.ngq-setting-stacked .setting-item-control {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.setting-item.ngq-setting-stacked textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 5em;
+  resize: vertical;
+  font-family: var(--font-text);
+  line-height: 1.5;
+}
+
+/* Obsidian scrolls `.modal-content`, whose scrollbar runs the full height of
+ * its box — straight past the rounded corners of the modal around it, which is
+ * what makes it look like the bar escapes the panel. Pulling the *track* in by
+ * the corner radius keeps the bar inside the shape.
+ *
+ * Deliberately not `overflow: hidden` on the modal, which would clip the
+ * suggestion popover the source search opens. Both selectors are here because
+ * which box ends up scrolling depends on how tall the dialog gets. */
+.ngq-generate-modal::-webkit-scrollbar-track,
+.modal:has(> .ngq-generate-modal)::-webkit-scrollbar-track {
+  margin: 14px 0;
+  background: transparent;
+}
+
+/* Buttons are not a settings row: no rule above them, no chrome, just the two
+ * actions pushed to the right of the form they act on. */
+.ngq-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6em;
+  margin-top: var(--ngq-form-gap, 1.5em);
+}
+
+/* --- Sources --- */
+
+/* Rows read as entries in the card, not as boxes inside a box: the card is
+ * already the boundary, so a border per row would be a second one. */
+.ngq-source-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ngq-source-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+/* A fixed box per glyph, and the icon variable set rather than the `svg`
+ * overridden: `setIcon` sizes from `--icon-size`, and a theme that scales it
+ * up must not make the row's icons grow into each other. */
+.ngq-source-icon {
+  --icon-size: 16px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+/* A folder is a coarser, heavier choice than a note; the accent says so
+ * without a second line of explanation. */
+.ngq-source-row[data-kind='folder'] .ngq-source-icon { color: var(--text-accent); }
+
+.ngq-source-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ngq-source-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ngq-source-detail {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.ngq-source-remove {
+  --icon-size: 16px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.ngq-source-remove:hover {
+  background: transparent;
+  color: var(--text-error);
+}
+
+.ngq-source-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* A search box rather than a button that opens one: adding three notes in a
+ * row should be three keystrokes and three Enters, without the list you are
+ * building disappearing behind another dialog each time. */
+.ngq-source-search {
+  display: flex;
+}
+
+.ngq-source-input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Rows of the suggestion popover, which Obsidian draws outside the modal. */
+.ngq-source-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+
+.ngq-source-suggestion-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ngq-source-suggestion-detail {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+
+.ngq-progress-panel {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 1.5em 0;
+  justify-content: center;
+}
+
+.ngq-progress-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.ngq-spinner {
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid var(--background-modifier-border);
+  border-top-color: var(--interactive-accent);
+  border-radius: 50%;
+  animation: ngq-spin 700ms linear infinite;
+}
+
+@keyframes ngq-spin {
+  to { transform: rotate(360deg); }
+}
+
+.ngq-error-title { font-weight: var(--font-semibold); color: var(--text-error); }
+.ngq-error-body { margin-top: 0.4em; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+.ngq-generated-list {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin: 0.5em 0;
+}
+
+.ngq-generated-item {
+  padding: 0.5em 0.2em;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ngq-generated-item.is-dropped { opacity: 0.45; }
+
+.ngq-generated-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  cursor: pointer;
+}
+
+.ngq-generated-type {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex: none;
+}
+
+.ngq-generated-text { flex: 1; }
+
+.ngq-generated-details {
+  margin: 0.3em 0 0 1.8em;
+  font-size: var(--font-ui-smaller);
+}
+
+.ngq-generated-details pre {
+  max-height: 14em;
+  overflow: auto;
+  margin: 0.3em 0 0;
+}
+
+.ngq-review-warning {
+  color: var(--text-warning);
+  font-size: var(--font-ui-smaller);
+  margin-bottom: 0.5em;
+}
