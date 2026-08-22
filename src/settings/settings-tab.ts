@@ -83,10 +83,10 @@ export class QuizSettingTab extends PluginSettingTab {
       .setDesc('Where journals are created. Existing ones stay where they are.')
       .addText((text) =>
         text
-          .setPlaceholder('Quiz History')
+          .setPlaceholder('data/nextgen-quiz-ai')
           .setValue(this.plugin.settings.history.folder)
           .onChange(async (value) => {
-            this.plugin.settings.history.folder = value.trim() || 'Quiz History';
+            this.plugin.settings.history.folder = value.trim() || 'data/nextgen-quiz-ai';
             await this.plugin.saveSettings();
           }),
       );

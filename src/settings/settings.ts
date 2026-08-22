@@ -127,7 +127,7 @@ export const DEFAULT_SETTINGS: QuizSettings = {
   trackProgress: true,
   history: {
     enabled: true,
-    folder: 'Quiz History',
+    folder: 'data/nextgen-quiz-ai',
     keepAttempts: MAX_KEEP_ATTEMPTS,
   },
   ai: {

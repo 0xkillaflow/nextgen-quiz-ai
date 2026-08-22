@@ -167,7 +167,7 @@ Turn it off entirely with *Track attempts* in settings.
 
 ## Attempt history
 
-Every finished attempt is archived as an ordinary note in `Quiz History/`, one
+Every finished attempt is archived as an ordinary note in `data/nextgen-quiz-ai/`, one
 per quiz. Opening it shows the quiz exactly as it was that day, with your
 answers filled in and locked — the same screen you see right after checking,
 minus the buttons.
