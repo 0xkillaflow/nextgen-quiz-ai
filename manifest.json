@@ -1,9 +1,10 @@
 {
   "id": "nextgen-quiz-ai",
   "name": "NextGen Quiz AI",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.9.0",
   "description": "Interactive quizzes rendered from quiz code blocks, with spaced repetition and AI-assisted question generation.",
-  "author": "ep1staxis",
+  "author": "0xkillaflow",
+  "authorUrl": "https://github.com/0xkillaflow",
   "isDesktopOnly": false
 }
